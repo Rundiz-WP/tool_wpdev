@@ -11,6 +11,7 @@ import { deleteAsync } from 'del';
 import fs from 'node:fs';
 import path from 'node:path';
 import { globby } from 'globby';
+import TextStyles from './TextStyles.mjs';
 
 
 export default class FS {
@@ -221,11 +222,34 @@ export default class FS {
             ...options
         }
 
+        // Capture the original caller's stack trace.
+        const caller = {};
+        Error.captureStackTrace(caller, this.watch);
+        const TRACE_WATCH_ERRORS = process.execArgv.includes('--trace-uncaught')
+            || process.execArgv.some(arg => arg.startsWith('--stack-trace-limit'));
+
         const filesList = fs.globSync(pattern);
-        return chokidar.watch(
-            filesList,
-            options
-        );
+        
+        const watcher = chokidar.watch(filesList, options);
+
+        watcher.on('error', (err) => {
+            if (!TRACE_WATCH_ERRORS) {
+                console.warn(TextStyles.txtWarning('An error has been occur, use `--trace-uncaught` option to show it.'));
+                return;
+            }
+
+            console.error('\n' + TextStyles.txtError('[FS.watch Error]'));
+            console.error(TextStyles.txtError(err.stack));
+
+            console.error('\n' + TextStyles.txtError('[FS.watch Called From]'));
+            console.error(TextStyles.txtError(caller.stack));
+
+            console.error('\n' + TextStyles.txtError('[FS.watch Arguments]'));
+            console.error(TextStyles.txtError('Pattern:'), pattern);
+            console.error(TextStyles.txtError('Options:'), options);
+        });
+
+        return watcher;
     }// watch
 
 
