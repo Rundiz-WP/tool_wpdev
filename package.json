@@ -21,7 +21,7 @@
     "globby": "^16.1.0",
     "jsonpath-plus": "^10.3.0",
     "lodash": "^4.18.1",
-    "minimatch": "^10.0.3",
+    "minimatch": "^11.0.10",
     "php-parser": "^3.2.5",
     "sass": "^1.97.3",
     "source-map": "^0.8.0",
