@@ -6,7 +6,7 @@
 'use strict';
 
 
-import { minimatch } from 'minimatch'
+import { Minimatch } from 'minimatch';
 
 
 export default class Path {
@@ -151,22 +151,53 @@ export default class Path {
             patterns = [patterns];
         }
 
-        for (const eachPattern of patterns) {
-            // convert glob pattern to regexp.
-            const regexFromGlobPattern = minimatch.makeRe(eachPattern);
-            // capture begin path of glob pattern before parentheses `()`.
-            const beginPathinGlobPattern = regexFromGlobPattern.toString().match(/^\/?\^?(?<beginpath>.*?)\(/);
+        const normalizedFilePath = Path.removeBeginSlash(
+            filePath.replace(new RegExp('^\\.' + RegExp.escape(sep)), '')
+        );
+        const posixFilePath = normalizedFilePath.replaceAll(sep, '/');
 
-            if (typeof(beginPathinGlobPattern?.groups?.beginpath) !== 'undefined') {
-                // if found glob pattern to regexp pattern matched.
-                // example: pattern `assets-src/**` will be convert to regular expression pattern `^assets\-src(?:\/|(?:(?!(?:\/|^)\.).)*?)?$`
-                // and this regular expression pattern will match the code `regexFromGlobPattern.toString().match(..)` above.
-                const regexBeginPath = new RegExp(beginPathinGlobPattern.groups.beginpath + '(.+)');
-                const removedBeginPath = filePath.replace(regexBeginPath, "$1");
-                const remapDest = Path.removeTrailingSlash(destination) + sep + Path.removeBeginSlash(removedBeginPath);
-                if (remapDest) {
-                    return Path.removeBeginSlash(remapDest);
+        for (const eachPattern of patterns) {
+            // parse glob pattern with Minimatch (minimatch v11 removed `makeRe()`).
+            const normalizedPattern = Path.removeBeginSlash(eachPattern.replace(/^\.\//, ''));
+            const mm = new Minimatch(normalizedPattern, { dot: true });
+            if (mm.empty || mm.comment || mm.negate) {
+                continue;
+            }
+
+            if (mm.hasMagic()) {
+                if (!mm.match(posixFilePath)) {
+                    continue;
                 }
+
+                for (const row of mm.set) {
+                    const firstMagicIndex = row.findIndex((part) => typeof(part) !== 'string');
+                    if (firstMagicIndex === -1) {
+                        continue;
+                    }
+
+                    // extract literal leading path segments before the first glob magic segment.
+                    const beginParts = row.slice(0, firstMagicIndex).filter((part, idx) => {
+                        return !(idx === 0 && (part === '' || part === '.'));
+                    });
+                    const beginPath = beginParts.join(sep);
+
+                    if (beginPath === '') {
+                        const remapDest = Path.removeTrailingSlash(destination) + sep + normalizedFilePath;
+                        if (remapDest) {
+                            return Path.removeBeginSlash(remapDest);
+                        }
+                    } else if (
+                        normalizedFilePath === beginPath ||
+                        normalizedFilePath.startsWith(beginPath + sep)
+                    ) {
+                        const removedBeginPath = normalizedFilePath.slice(beginPath.length);
+                        const remapDest = Path.removeTrailingSlash(destination) + sep + Path.removeBeginSlash(removedBeginPath);
+                        if (remapDest) {
+                            return Path.removeBeginSlash(remapDest);
+                        }
+                    }
+                }// endfor;
+                continue;
             }// endif;
 
             // the above check is not matched, try with another.
